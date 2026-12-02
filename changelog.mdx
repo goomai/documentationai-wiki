@@ -2,6 +2,19 @@
 title: Changelog
 description: Release history and updates for Paperguide platform
 ---
+<Update label="2 December, 2026" tags={["improvement"]}>
+  ## API calls now use AI credits
+
+  The Paperguide API now uses the same AI credits as the rest of Paperguide, instead of a separate monthly number of calls.
+
+  - A search costs **10 credits**. Looking up one paper costs **2 credits**. Checking your usage is free.
+  - You're only charged when a call succeeds.
+  - Organization keys use the organization's shared credits.
+  - Your API keys and your AI assistants connected through MCP share one set of fair-use limits: 60 calls a minute, 600 an hour, 2,000 a day, and 10 at the same time.
+
+  See your credits and what each call costs in **Settings → API Keys**, and what the API has used in **Settings → Usage**. [Read the API docs](/api).
+</Update>
+
 <Update label="25 November, 2026" tags={["improvement"]}>
   ## Keyword search with AND, OR and NOT
 

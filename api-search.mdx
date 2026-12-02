@@ -7,6 +7,8 @@ description: "Paperguide Search API for finding research papers and filtering re
 
 Search academic papers with keyword and semantic matching. Add query parameters to filter by year, citations, open access, source, field of study, publication type, language, and journal quality.
 
+Each search costs 10 AI credits.
+
 <Callout kind="info">
 
 Add your API key to the `x-api-key` header on every request.
@@ -410,5 +412,6 @@ There is no separate BibTeX mode. Every result includes its BibTeX entry in the 
 | `400` | A parameter is missing or invalid, such as `limit` above 50. |
 | `401` | The API key is missing, invalid, or revoked. |
 | `403` | The key bills an organization you are no longer a member of. |
-| `429` | You hit the rate limit or used up your monthly quota. |
+| `402` | You don't have enough credits for a search (10 credits). |
+| `429` | You went over a fair-use limit. See [Fair use](/api#fair-use). |
 | `500` | Something went wrong on our side. Try again later. |

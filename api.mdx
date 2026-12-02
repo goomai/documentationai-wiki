@@ -1,10 +1,10 @@
 ---
 title: API Overview
-description: Paperguide API overview for searching research papers, looking up a paper, and checking usage limits in your app or workflow.
+description: Paperguide API overview for searching research papers, looking up a paper, and checking your credits in your app or workflow.
 ---
 ## Overview
 
-Use the Paperguide API to search academic papers, get the details of one paper, and check how many API calls you have left this month.
+Use the Paperguide API to search academic papers, get the details of one paper, and check how many credits you have left.
 
 ## Base URL
 
@@ -38,9 +38,9 @@ To stop a key from working, click **Revoke** next to it. Any app using that key 
 
 ### Personal and organization keys
 
-Keys you create under your personal account use your personal monthly quota.
+Keys you create under your personal account use your personal AI credits.
 
-If you belong to an organization, switch **Settings** to that organization and open **API Keys** there. Keys created there draw from the organization's shared quota, which all members use together. The shared quota is the plan's monthly calls per seat, multiplied by the number of seats.
+If you belong to an organization, switch **Settings** to that organization and open **API Keys** there. Keys created there use the organization's shared credits, which all members use together.
 
 If you leave the organization, the organization keys you created stop working and return `403 Organization membership required`. Revoke them and create a new key.
 
@@ -50,7 +50,7 @@ If you leave the organization, the organization keys you created stop working an
 | -------- | ------------ |
 | `GET /search` | Search academic papers with keyword and semantic matching, plus filters. |
 | `GET /papers/{id}` | Get one paper by its Paperguide `paper_id`, DOI, or PubMed ID. |
-| `GET /usage` | Check your plan, monthly quota, calls used this month, and per-minute rate. |
+| `GET /usage` | Check your credits, what each call costs, and the fair-use limits. |
 
 ## Look up a paper
 
@@ -72,23 +72,38 @@ curl --request GET \
 
 The response is a single paper with the same fields as a search result, including `bibtex`. See [Search Papers](/api-search) for the full field list. If no paper matches, the API returns `404 Paper not found`.
 
-## Rate limits and quotas
+## Credits
 
-Every plan can send up to **30 requests per minute**. All your keys share this limit, so adding keys doesn't raise it.
+API calls use the same AI credits as the rest of Paperguide. There is no separate API allowance.
 
-Your plan sets your monthly quota:
+| Call | Credits |
+| ---- | ------- |
+| `GET /search` | 10 |
+| `GET /papers/{id}` | 2 |
+| `GET /usage` | Free |
 
-| Plan | Monthly calls |
-| ---- | ------------- |
-| Free | 10 |
-| Plus | 100 |
-| Pro | 500 |
-| Evidence | 1,500 |
-| Enterprise | Unlimited. Contact us for access. |
+- You're charged only when a call succeeds. A paper that can't be found (`404`) and calls that fail cost nothing.
+- Credits refresh every month with your plan. See [AI Credits](/ai-credits) for how many each plan includes and how to buy more.
+- When you don't have enough credits for a call, the API returns `402` and tells you when your credits renew.
 
-- Only successful calls to `/search` and `/papers/{id}` count toward your quota. Errors and calls to `/usage` don't.
-- The quota resets at the start of each calendar month.
-- If you go over either limit, the API returns `429`. Rate limit errors include `retry_after_seconds`, so you know when to try again.
+You can see what the API has used in **Settings → Usage**, where it's listed as **API**.
+
+## Fair use
+
+To keep the service fast for everyone, each person can make up to:
+
+| Limit | Calls |
+| ----- | ----- |
+| Per minute | 60 |
+| Per hour | 600 |
+| Per day | 2,000 |
+| At the same time | 10 |
+
+- The limits are per person. All your API keys and your AI assistants connected through MCP share them, so adding keys doesn't raise them.
+- In an organization, each member has their own limits. One busy member doesn't use up anyone else's.
+- Every call counts, including `/usage`, a paper that isn't found, and calls refused for lack of credits.
+- If you go over a limit, the API returns `429`. For the per-minute, per-hour, and per-day limits, the response tells you how many seconds to wait in `retry_after_seconds` and in the `Retry-After` header. For the at-the-same-time limit, wait for one of your calls to finish.
+- Enterprise plans have no fair-use limits.
 
 ## Common errors
 
@@ -99,8 +114,9 @@ The API returns JSON errors with an `error` title and a `message`.
 | `400` | A parameter is missing or invalid, such as `limit` above 50. |
 | `401` | The API key is missing, invalid, or revoked. |
 | `403` | The key bills an organization you are no longer a member of. |
+| `402` | You don't have enough credits for this call. |
 | `404` | No paper matches the id (paper lookup only). |
-| `429` | You hit the rate limit, used up your monthly quota, or your organization has no active subscription funding API calls. |
+| `429` | You went over a fair-use limit. See [Fair use](#fair-use). |
 | `500` | Something went wrong on our side. Try again later. |
 
 ## Next steps

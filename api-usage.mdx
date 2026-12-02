@@ -1,11 +1,13 @@
 ---
 title: "Check Usage"
-description: "Paperguide Usage API for checking current API usage, remaining quota, and plan limits in your integration."
+description: "Paperguide Usage API for checking your AI credits, what each call costs, and the fair-use limits in your integration."
 ---
 
 ## Endpoint overview
 
-Check the plan, monthly quota, calls used this month, and per-minute rate for the quota your key draws from. For a personal key, that's your personal quota. For an organization key, it's the organization's shared quota.
+Check how many credits you have left, what each call costs, and the fair-use limits. For a personal key, you see your personal credits. For an organization key, you see the organization's shared credits.
+
+Calls to `/usage` are free, and they still work when you have no credits left.
 
 <Callout kind="info">
 
@@ -40,9 +42,22 @@ curl --request GET \
 {
   "tier": "pro",
   "organization_id": null,
-  "monthly_quota": 500,
-  "monthly_used": 42,
-  "rate_per_minute": 30
+  "credits": {
+    "used": 4598,
+    "total": 50000,
+    "remaining": 45402,
+    "reset_date": "2026-12-18T00:00:00.000Z"
+  },
+  "credit_costs": {
+    "search": 10,
+    "paper": 2
+  },
+  "fair_use_limits": {
+    "per_minute": 60,
+    "per_hour": 600,
+    "per_day": 2000,
+    "at_once": 10
+  }
 }
 ```
 </Response>
@@ -51,52 +66,57 @@ curl --request GET \
 
 <ResponseField name="tier" field-type="string" required="true" enum="free,plus,pro,max,enterprise">
 
-Plan that sets the quota. `max` is the Evidence plan.
+Your plan. `max` is the Evidence plan.
 
 </ResponseField>
 
 <ResponseField name="organization_id" field-type="string" required="false">
 
-Organization whose shared quota this key uses, or `null` for a personal key.
+The organization whose shared credits this key uses, or `null` for a personal key.
 
 </ResponseField>
 
-<ResponseField name="monthly_quota" field-type="integer" required="true">
+<ResponseField name="credits" field-type="object" required="true">
 
-Calls allowed this calendar month. `-1` means unlimited.
+The credits this key spends from. These are the same credits you see in **Settings → Usage**, used by every AI feature in Paperguide.
 
-</ResponseField>
-
-<ResponseField name="monthly_used" field-type="integer" required="true">
-
-Successful calls made this calendar month, across every key that shares this quota.
-
-</ResponseField>
-
-<ResponseField name="rate_per_minute" field-type="integer" required="true">
-
-Requests allowed per minute, shared across all your keys. This is `30` on every plan.
+- `used`: credits used since your credits last renewed
+- `total`: credits available this month, including any credit packs you bought
+- `remaining`: credits left
+- `reset_date`: when your credits renew
 
 </ResponseField>
 
-## Monthly quotas by plan
+<ResponseField name="credit_costs" field-type="object" required="true">
 
-| Plan | `tier` | `monthly_quota` |
-| ---- | ------ | --------------- |
-| Free | `free` | `10` |
-| Plus | `plus` | `100` |
-| Pro | `pro` | `500` |
-| Evidence | `max` | `1500` |
-| Enterprise | `enterprise` | `-1` (unlimited). Contact us for access. |
+Credits each call costs. `search` is `GET /search` and `paper` is `GET /papers/{id}`.
 
-For an organization key, `monthly_quota` is the plan's per-seat quota multiplied by the number of seats, shared by all members.
+</ResponseField>
 
-## How usage is counted
+<ResponseField name="fair_use_limits" field-type="object" required="true">
 
-- Only successful calls to `/search` and `/papers/{id}` count toward `monthly_used`. Errors and calls to `/usage` don't.
-- Usage resets at the start of each calendar month.
-- Every request with a valid key counts toward the 30-per-minute rate limit, including calls to `/usage`.
-- Once your monthly quota is used up, every endpoint returns `429 Monthly quota exceeded`, including `/usage`. The error includes `used`, `quota`, and `tier`, so you can still see where you stand.
+The most calls you can make per minute, per hour, per day, and at the same time. Your API keys and your AI assistants connected through MCP share these limits.
+
+</ResponseField>
+
+## How credits are used
+
+| Call | Credits |
+| ---- | ------- |
+| `GET /search` | 10 |
+| `GET /papers/{id}` | 2 |
+| `GET /usage` | Free |
+
+- You're charged only when a call succeeds. A paper that can't be found (`404`) and calls that fail cost nothing.
+- Organization keys use the organization's shared credits. All members use them together.
+- When you don't have enough credits for a call, the API returns `402`. The error includes `credits_needed`, `credits_remaining`, and `reset_date`.
+
+## Fair use
+
+- Each person can make up to 60 calls a minute, 600 an hour, 2,000 a day, and 10 at the same time.
+- Every call counts, including `/usage`, a paper that isn't found, and calls refused for lack of credits.
+- If you go over a limit, the API returns `429`. For the per-minute, per-hour, and per-day limits, wait the number of seconds in `retry_after_seconds` (also sent in the `Retry-After` header). For the at-the-same-time limit, wait for one of your calls to finish.
+- Enterprise plans have no fair-use limits.
 
 ## Error responses
 
@@ -104,5 +124,5 @@ For an organization key, `monthly_quota` is the plan's per-seat quota multiplied
 | ------ | ------- |
 | `401` | The API key is missing, invalid, or revoked. |
 | `403` | The key bills an organization you are no longer a member of. Revoke it and create a new key. |
-| `429` | You hit the rate limit, used up your monthly quota, or your organization has no active subscription funding API calls. |
+| `429` | You went over a fair-use limit. |
 | `500` | Something went wrong on our side. Try again later. |
