@@ -3,16 +3,22 @@ info:
   title: Paperguide API
   version: 1.0.0
   description: |
-    The Paperguide API lets you search academic papers, look up a single paper, and check your API usage.
+    The Paperguide API lets you search academic papers, look up a single paper, and check your credits.
 
     Authentication:
     - Send your API key in the `x-api-key` header on every request.
     - Create keys in Paperguide under Settings > API Keys.
 
-    Limits:
-    - 30 requests per minute on every plan, shared across all your keys.
-    - Monthly calls: Free 10, Plus 100, Pro 500, Evidence 1,500. Enterprise is unlimited; contact us for access.
-    - Only successful calls to `/search` and `/papers/{id}` count toward your monthly quota.
+    Credits:
+    - API calls use your AI credits, the same credits as the rest of Paperguide.
+    - `/search` costs 10 credits and `/papers/{id}` costs 2. `/usage` is free.
+    - You're charged only when a call succeeds. A paper that can't be found costs nothing.
+    - Organization keys use the organization's shared credits.
+
+    Fair use:
+    - Up to 60 calls a minute, 600 an hour, 2,000 a day, and 10 at the same time, per person.
+    - Your API keys and your AI assistants connected through MCP share these limits.
+    - Enterprise plans have no fair-use limits.
   contact:
     name: Paperguide Support
     url: https://paperguide.ai
@@ -227,6 +233,8 @@ paths:
           $ref: '#/components/responses/BadRequestError'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
+        '402':
+          $ref: '#/components/responses/PaymentRequiredError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
         '429':
@@ -267,6 +275,8 @@ paths:
           $ref: '#/components/responses/BadRequestError'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
+        '402':
+          $ref: '#/components/responses/PaymentRequiredError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
         '404':
@@ -288,15 +298,15 @@ paths:
         - API
       summary: Get API usage
       description: |
-        Get the plan, monthly quota, calls used this month, and per-minute rate for the quota this key draws from: your personal quota, or your organization's shared quota.
+        Get the credits this key spends from (your personal credits, or your organization's shared credits), what each call costs, and the fair-use limits.
 
-        A `monthly_quota` of `-1` means unlimited. Calls to `/usage` don't count toward your monthly quota.
+        Calls to `/usage` are free and still work when you have no credits left. They count toward the fair-use limits.
       operationId: getUsage
       security:
         - ApiKeyAuth: []
       responses:
         '200':
-          description: Usage for the key's quota.
+          description: Credits, call costs, and fair-use limits for this key.
           content:
             application/json:
               schema:
@@ -304,9 +314,19 @@ paths:
               example:
                 tier: pro
                 organization_id: null
-                monthly_quota: 500
-                monthly_used: 42
-                rate_per_minute: 30
+                credits:
+                  used: 4598
+                  total: 50000
+                  remaining: 45402
+                  reset_date: '2026-12-18T00:00:00.000Z'
+                credit_costs:
+                  search: 10
+                  paper: 2
+                fair_use_limits:
+                  per_minute: 60
+                  per_hour: 600
+                  per_day: 2000
+                  at_once: 10
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -475,28 +495,65 @@ components:
           description: Results per page.
     UsageResponse:
       type: object
-      description: Usage for the quota this key draws from.
+      description: Credits, call costs, and fair-use limits for this key.
       properties:
         tier:
           type: string
-          description: Plan that sets the quota. `free`, `plus`, `pro`, `max` (Evidence), or `enterprise`.
+          description: Your plan. `free`, `plus`, `pro`, `max` (Evidence), or `enterprise`.
           example: pro
         organization_id:
           type: string
           nullable: true
-          description: Organization whose shared quota this key uses, or `null` for a personal key.
-        monthly_quota:
-          type: integer
-          description: Calls allowed this calendar month. `-1` means unlimited.
-          example: 500
-        monthly_used:
-          type: integer
-          description: Successful calls made this calendar month.
-          example: 42
-        rate_per_minute:
-          type: integer
-          description: Requests allowed per minute, shared across all your keys.
-          example: 30
+          description: Organization whose shared credits this key uses, or `null` for a personal key.
+        credits:
+          type: object
+          description: The credits this key spends from, the same credits shown in Settings → Usage.
+          properties:
+            used:
+              type: integer
+              description: Credits used since your credits last renewed.
+              example: 4598
+            total:
+              type: integer
+              description: Credits available this month, including any credit packs you bought.
+              example: 50000
+            remaining:
+              type: integer
+              description: Credits left.
+              example: 45402
+            reset_date:
+              type: string
+              format: date-time
+              description: When your credits renew.
+        credit_costs:
+          type: object
+          description: Credits each call costs.
+          properties:
+            search:
+              type: integer
+              description: Credits for `/search`.
+              example: 10
+            paper:
+              type: integer
+              description: Credits for `/papers/{id}`.
+              example: 2
+        fair_use_limits:
+          type: object
+          description: The most calls you can make, shared by your API keys and your AI assistants connected through MCP.
+          properties:
+            per_minute:
+              type: integer
+              example: 60
+            per_hour:
+              type: integer
+              example: 600
+            per_day:
+              type: integer
+              example: 2000
+            at_once:
+              type: integer
+              description: Calls that can run at the same time.
+              example: 10
     ErrorResponse:
       type: object
       description: Error details.
@@ -543,8 +600,40 @@ components:
           example:
             error: Organization membership required
             message: This key bills an organization you are no longer a member of. Revoke it and create a new key.
+    PaymentRequiredError:
+      description: Payment Required. You don't have enough credits for this call.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              message:
+                type: string
+              credits_needed:
+                type: integer
+                description: Credits this call costs.
+              credits_remaining:
+                type: integer
+                description: Credits you have left.
+              reset_date:
+                type: string
+                format: date-time
+                description: When your credits renew.
+          example:
+            error: Out of credits
+            message: This call costs 10 credits and you have 4 left. Credits renew on 2026-12-18 00:00 UTC, or you can upgrade or buy more credits in Paperguide.
+            credits_needed: 10
+            credits_remaining: 4
+            reset_date: '2026-12-18T00:00:00.000Z'
     TooManyRequestsError:
-      description: Too Many Requests. You hit the per-minute rate limit or used up your monthly quota.
+      description: Too Many Requests. You went over a fair-use limit.
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again. Sent with the per-minute, per-hour, and per-day limits.
+          schema:
+            type: integer
       content:
         application/json:
           schema:
@@ -556,38 +645,19 @@ components:
                 type: string
               retry_after_seconds:
                 type: integer
-                description: Seconds to wait before retrying. Rate limit errors only.
-              used:
-                type: integer
-                description: Calls used this month. Quota errors only.
-              quota:
-                type: integer
-                description: Monthly quota. Quota errors only.
-              tier:
-                type: string
-                description: Plan that sets the quota. Quota errors only.
+                description: Seconds to wait before trying again. Sent with the per-minute, per-hour, and per-day limits.
           examples:
-            rateLimit:
-              summary: Rate limit exceeded
+            fairUse:
+              summary: Fair-use limit reached
               value:
-                error: Rate limit exceeded
-                message: Max 30 requests per minute. Retry after 12s.
+                error: Too many requests
+                message: 'Fair-use limit reached: at most 60 calls per minute. Try again in 12s.'
                 retry_after_seconds: 12
-            monthlyQuota:
-              summary: Monthly quota exceeded
+            atOnce:
+              summary: Too many calls at the same time
               value:
-                error: Monthly quota exceeded
-                message: Your free plan allows 10 API calls per month. Upgrade your plan for more.
-                used: 10
-                quota: 10
-                tier: free
-            noQuota:
-              summary: Organization has no quota
-              value:
-                error: No API quota
-                message: This organization has no active subscription funding its API quota.
-                quota: 0
-                tier: free
+                error: Too many requests
+                message: 'Too many calls at once: at most 10 can run at the same time. Wait for some to finish, then try again.'
     InternalServerError:
       description: Internal Server Error. Something went wrong on our side. Try again later.
       content:
